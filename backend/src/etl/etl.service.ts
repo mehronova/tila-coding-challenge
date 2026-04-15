@@ -1,0 +1,49 @@
+import { Injectable, Logger } from '@nestjs/common';
+import * as XLSX from 'xlsx';
+
+@Injectable()
+export class EtlService {
+  private readonly logger = new Logger(EtlService.name);
+
+  /**
+   * Fetches seaport rows from the Azure Blob Storage xlsx file.
+   * Uses the SAS URL from the environment to list blobs, find the xlsx, download and parse it.
+   */
+  async fetchRows(): Promise<any[]> {
+    // Read the SAS URL from the environment — it includes restype=container&comp=list
+    // which tells Azure to return an XML listing of all blobs in the container
+    const SAS_URL = process.env.AZURE_STORAGE_SAS_URL;
+    if (!SAS_URL) throw new Error('AZURE_STORAGE_SAS_URL environment variable is not set');
+
+    // Step 1: List all blobs in the container using the SAS URL
+    const listUrl = SAS_URL;
+    const listRes = await fetch(listUrl);
+    if (!listRes.ok) throw new Error(`Failed to list blobs: ${listRes.statusText}`);
+    // The response is an XML document containing <Name> elements for each blob
+    const xml = await listRes.text();
+
+    // Step 2: Parse blob names from the XML and find the first .xlsx/.xls file
+    const names = [...xml.matchAll(/<Name>([^<]+)<\/Name>/g)].map(m => m[1]);
+    const xlsxBlob = names.find(n => n.endsWith('.xlsx') || n.endsWith('.xls'));
+    if (!xlsxBlob) throw new Error('No xlsx file found in the container');
+
+    // Step 3: Build a blob-level download URL by:
+    // - Splitting the SAS URL into base URL and query string
+    // - Removing restype and comp (those are container-level params, not valid for blob download)
+    // - Appending the blob name to the base URL path
+    const [base, query] = SAS_URL.split('?');
+    const params = new URLSearchParams(query);
+    params.delete('restype');
+    params.delete('comp');
+    const blobUrl = `${base}/${encodeURIComponent(xlsxBlob)}?${params.toString()}`;
+
+    // Step 4: Download the blob and convert it to a Node.js Buffer
+    const blobRes = await fetch(blobUrl);
+    if (!blobRes.ok) throw new Error(`Failed to download blob: ${blobRes.statusText}`);
+    const buffer = Buffer.from(await blobRes.arrayBuffer());
+
+    // Step 5: Parse the Excel workbook and return the first sheet as an array of row objects
+    const workbook = XLSX.read(buffer, { type: 'buffer' });
+    return XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
+  }
+}
