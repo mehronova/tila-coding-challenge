@@ -1,10 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as XLSX from 'xlsx';
+import { COUNTRY_ISOS } from '../constants/country-isos';
+import { PrismaService } from '../prisma.service';
 
 @Injectable()
 export class EtlService {
   private readonly logger = new Logger(EtlService.name);
 
+  constructor(private readonly prisma: PrismaService) {}
 
   onModuleInit() {
     this.runEtl();
@@ -14,7 +17,25 @@ export class EtlService {
     this.logger.log('Starting ETL process');
     try {
       const rows = await this.fetchRows();
-      console.log('Fetched rows:', rows);
+      for (const row of rows) {
+        const portName = row['portName'];
+        const locode = row['unLocCode'];
+        const latitude = parseFloat(row['latitude']);
+        const longitude = parseFloat(row['longitude']);
+        const timezoneOlson = row['appTimeZone'] ?? null;
+        const countryIso = COUNTRY_ISOS[row['country']] ?? null;
+
+        if (!locode || !portName) {
+          this.logger.warn(`Skipping row with missing locode or portName`);
+          continue;
+        }
+
+        await this.prisma.seaport.upsert({
+          where: { locode },
+          update: { portName, latitude, longitude, timezoneOlson, countryIso },
+          create: { portName, locode, latitude, longitude, timezoneOlson, countryIso },
+        });
+      }
     } catch (error: any) {
       this.logger.error('ETL process failed', error.stack);
     } finally {
