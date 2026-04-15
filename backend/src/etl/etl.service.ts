@@ -13,6 +13,8 @@ export class EtlService {
     this.runEtl();
   }
 
+  private readonly BATCH_SIZE = 500;
+
   async runEtl() {
     this.logger.log('Starting ETL process');
     try {
@@ -25,8 +27,10 @@ export class EtlService {
       let upserted = 0;
       let skipped = 0;
 
+      // Transform and validate all rows first
+      const validRows: { portName: string; locode: string; latitude: number; longitude: number; timezoneOlson: string | null; countryIso: string | null }[] = [];
+
       for (const row of rows) {
-        // Clean port name: remove embedded locodes like "{DEBUL}" and trim whitespace
         const rawPortName = (row['portName'] ?? '').replace(/\s*\{[^}]*\}\s*/g, '').trim();
         const locode = (row['unLocCode'] ?? '').trim();
         const latitude = parseFloat(row['latitude']);
@@ -34,7 +38,6 @@ export class EtlService {
         const timezoneOlson = row['appTimeZone']?.trim() || null;
         const countryIso = COUNTRY_ISOS[(row['country'] ?? '').toLowerCase().trim()] ?? null;
 
-        // Skip rows missing mandatory fields
         if (!locode || !rawPortName) {
           this.logger.warn(`Skipping row: missing locode or portName (raw: "${row['portName']}", locode: "${row['unLocCode']}")`);
           skipped++;
@@ -47,12 +50,22 @@ export class EtlService {
           continue;
         }
 
-        await this.prisma.seaport.upsert({
-          where: { locode },
-          update: { portName: rawPortName, latitude, longitude, timezoneOlson, countryIso },
-          create: { portName: rawPortName, locode, latitude, longitude, timezoneOlson, countryIso },
-        });
-        upserted++;
+        validRows.push({ portName: rawPortName, locode, latitude, longitude, timezoneOlson, countryIso });
+      }
+
+      // Process in batches using transactions
+      for (let i = 0; i < validRows.length; i += this.BATCH_SIZE) {
+        const batch = validRows.slice(i, i + this.BATCH_SIZE);
+        await this.prisma.$transaction(
+          batch.map((r) =>
+            this.prisma.seaport.upsert({
+              where: { locode: r.locode },
+              update: { portName: r.portName, latitude: r.latitude, longitude: r.longitude, timezoneOlson: r.timezoneOlson, countryIso: r.countryIso },
+              create: r,
+            }),
+          ),
+        );
+        upserted += batch.length;
       }
 
       this.logger.log(`ETL complete: ${upserted} upserted, ${skipped} skipped out of ${rows.length} rows`);
