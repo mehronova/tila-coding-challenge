@@ -5,6 +5,23 @@ import * as XLSX from 'xlsx';
 export class EtlService {
   private readonly logger = new Logger(EtlService.name);
 
+
+  onModuleInit() {
+    this.runEtl();
+  }
+
+  async runEtl() {
+    this.logger.log('Starting ETL process');
+    try {
+      const rows = await this.fetchRows();
+      console.log('Fetched rows:', rows);
+    } catch (error: any) {
+      this.logger.error('ETL process failed', error.stack);
+    } finally {
+      this.logger.log('ETL process completed');
+    }
+  }
+
   /**
    * Fetches seaport rows from the Azure Blob Storage xlsx file.
    * Uses the SAS URL from the environment to list blobs, find the xlsx, download and parse it.
@@ -16,11 +33,10 @@ export class EtlService {
     if (!SAS_URL) throw new Error('AZURE_STORAGE_SAS_URL environment variable is not set');
 
     // Step 1: List all blobs in the container using the SAS URL
-    const listUrl = SAS_URL;
-    const listRes = await fetch(listUrl);
-    if (!listRes.ok) throw new Error(`Failed to list blobs: ${listRes.statusText}`);
+    const SAS_RESPONSE = await fetch(SAS_URL);
+    if (!SAS_RESPONSE.ok) throw new Error(`Failed to list blobs: ${SAS_RESPONSE.statusText}`);
     // The response is an XML document containing <Name> elements for each blob
-    const xml = await listRes.text();
+    const xml = await SAS_RESPONSE.text();
 
     // Step 2: Parse blob names from the XML and find the first .xlsx/.xls file
     const names = [...xml.matchAll(/<Name>([^<]+)<\/Name>/g)].map(m => m[1]);
