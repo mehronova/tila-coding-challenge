@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import * as XLSX from 'xlsx';
 import { COUNTRY_ISOS } from '../constants/country-isos';
 import { PrismaService } from '../prisma.service';
@@ -15,6 +16,7 @@ export class EtlService {
 
   private readonly BATCH_SIZE = 500;
 
+  @Cron(CronExpression.EVERY_12_HOURS)
   async runEtl() {
     this.logger.log('Starting ETL process');
     try {
@@ -81,10 +83,14 @@ export class EtlService {
    * Uses the SAS URL from the environment to list blobs, find the xlsx, download and parse it.
    */
   async fetchRows(): Promise<any[]> {
-    // Read the SAS URL from the environment — it includes restype=container&comp=list
-    // which tells Azure to return an XML listing of all blobs in the container
-    const SAS_URL = process.env.AZURE_STORAGE_SAS_URL;
-    if (!SAS_URL) throw new Error('AZURE_STORAGE_SAS_URL environment variable is not set');
+    const rawUrl = process.env.AZURE_STORAGE_SAS_URL;
+    if (!rawUrl) throw new Error('AZURE_STORAGE_SAS_URL environment variable is not set');
+
+    // Ensure the container-listing params are present
+    const url = new URL(rawUrl);
+    if (!url.searchParams.has('restype')) url.searchParams.set('restype', 'container');
+    if (!url.searchParams.has('comp')) url.searchParams.set('comp', 'list');
+    const SAS_URL = url.toString();
 
     // Step 1: List all blobs in the container using the SAS URL
     const SAS_RESPONSE = await fetch(SAS_URL);
@@ -97,10 +103,7 @@ export class EtlService {
     const xlsxBlob = names.find(n => n.endsWith('.xlsx') || n.endsWith('.xls'));
     if (!xlsxBlob) throw new Error('No xlsx file found in the container');
 
-    // Step 3: Build a blob-level download URL by:
-    // - Splitting the SAS URL into base URL and query string
-    // - Removing restype and comp (those are container-level params, not valid for blob download)
-    // - Appending the blob name to the base URL path
+    // Step 3: Build a blob-level download URL
     const [base, query] = SAS_URL.split('?');
     const params = new URLSearchParams(query);
     params.delete('restype');

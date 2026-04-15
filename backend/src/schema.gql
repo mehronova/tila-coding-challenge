@@ -21,5 +21,4 @@ scalar DateTime
 
 type Query {
   seaports: [Seaport!]!
-  seaport(id: Int!): Seaport
 }
