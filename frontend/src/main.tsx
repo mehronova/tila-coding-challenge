@@ -1,12 +1,12 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ApolloClient, InMemoryCache } from '@apollo/client/core'
+import { ApolloClient, InMemoryCache, HttpLink } from '@apollo/client/core'
 import { ApolloProvider } from '@apollo/client/react'
 import './index.css'
 import App from './App.tsx'
 
 const client = new ApolloClient({
-  uri: 'http://localhost:3000/graphql',
+  link: new HttpLink({ uri: 'http://localhost:3000/graphql' }),
   cache: new InMemoryCache(),
 })
 

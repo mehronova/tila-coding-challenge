@@ -16,26 +16,46 @@ export class EtlService {
   async runEtl() {
     this.logger.log('Starting ETL process');
     try {
+      // Clean up any rows with NaN lat/lon from previous bad imports
+      await this.prisma.$executeRawUnsafe(
+        `DELETE FROM seaports WHERE latitude != latitude OR longitude != longitude`,
+      );
+
       const rows = await this.fetchRows();
+      let upserted = 0;
+      let skipped = 0;
+
       for (const row of rows) {
-        const portName = row['portName'];
-        const locode = row['unLocCode'];
+        // Clean port name: remove embedded locodes like "{DEBUL}" and trim whitespace
+        const rawPortName = (row['portName'] ?? '').replace(/\s*\{[^}]*\}\s*/g, '').trim();
+        const locode = (row['unLocCode'] ?? '').trim();
         const latitude = parseFloat(row['latitude']);
         const longitude = parseFloat(row['longitude']);
-        const timezoneOlson = row['appTimeZone'] ?? null;
-        const countryIso = COUNTRY_ISOS[row['country']] ?? null;
+        const timezoneOlson = row['appTimeZone']?.trim() || null;
+        const countryIso = COUNTRY_ISOS[(row['country'] ?? '').toLowerCase().trim()] ?? null;
 
-        if (!locode || !portName) {
-          this.logger.warn(`Skipping row with missing locode or portName`);
+        // Skip rows missing mandatory fields
+        if (!locode || !rawPortName) {
+          this.logger.warn(`Skipping row: missing locode or portName (raw: "${row['portName']}", locode: "${row['unLocCode']}")`);
+          skipped++;
+          continue;
+        }
+
+        if (isNaN(latitude) || isNaN(longitude)) {
+          this.logger.warn(`Skipping row ${locode}: invalid lat/lon`);
+          skipped++;
           continue;
         }
 
         await this.prisma.seaport.upsert({
           where: { locode },
-          update: { portName, latitude, longitude, timezoneOlson, countryIso },
-          create: { portName, locode, latitude, longitude, timezoneOlson, countryIso },
+          update: { portName: rawPortName, latitude, longitude, timezoneOlson, countryIso },
+          create: { portName: rawPortName, locode, latitude, longitude, timezoneOlson, countryIso },
         });
+        upserted++;
       }
+
+      this.logger.log(`ETL complete: ${upserted} upserted, ${skipped} skipped out of ${rows.length} rows`);
     } catch (error: any) {
       this.logger.error('ETL process failed', error.stack);
     } finally {

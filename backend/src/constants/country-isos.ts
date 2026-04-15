@@ -1,4 +1,4 @@
-export const COUNTRY_ISOS: Record<string, string> = {
+const COUNTRY_ISOS_RAW: Record<string, string> = {
   'Afghanistan': 'AF',
   'Albania': 'AL',
   'Algeria': 'DZ',
@@ -247,4 +247,33 @@ export const COUNTRY_ISOS: Record<string, string> = {
   'Zambia': 'ZM',
   'Zimbabwe': 'ZW',
   'Åland Islands': 'AX',
+  // Common alternate names from data sources
+  'Syrian Arab Republic': 'SY',
+  'Korea, Republic of': 'KR',
+  "Korea, Democratic People's Republic of": 'KP',
+  'Iran, Islamic Republic of': 'IR',
+  'Lao People\'s Democratic Republic': 'LA',
+  'Viet Nam': 'VN',
+  'Russian Federation': 'RU',
+  'Tanzania, United Republic of': 'TZ',
+  'Venezuela, Bolivarian Republic of': 'VE',
+  'Bolivia, Plurinational State of': 'BO',
+  'Brunei Darussalam': 'BN',
+  'Congo, Democratic Republic of the': 'CD',
+  'Congo, Republic of the': 'CG',
+  'Palestine, State of': 'PS',
+  'Moldova, Republic of': 'MD',
+  'Macedonia, the former Yugoslav Republic of': 'MK',
+  'Micronesia, Federated States of': 'FM',
+  'Taiwan, Province of China': 'TW',
+  'Holy See (Vatican City State)': 'VA',
+  'Swaziland': 'SZ',
+  'Burma': 'MM',
+  'East Timor': 'TL',
+  'Cape Verde': 'CV',
 };
+
+// Build a case-insensitive lookup map
+export const COUNTRY_ISOS: Record<string, string> = Object.fromEntries(
+  Object.entries(COUNTRY_ISOS_RAW).map(([k, v]) => [k.toLowerCase(), v]),
+);

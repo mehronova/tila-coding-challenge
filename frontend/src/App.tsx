@@ -1,21 +1,10 @@
 import { useQuery } from '@apollo/client/react'
 import { GET_SEAPORTS } from './graphql/queries'
 import type { Seaport } from './types/seaport'
-import { useState } from 'react'
 import './App.css'
 
 function App() {
-  const { loading, error, data, refetch } = useQuery<{ seaports: Seaport[] }>(GET_SEAPORTS)
-  const [search, setSearch] = useState('')
-
-  const filtered = data?.seaports.filter((s) => {
-    const q = search.toLowerCase()
-    return (
-      s.portName.toLowerCase().includes(q) ||
-      s.locode.toLowerCase().includes(q) ||
-      (s.countryIso && s.countryIso.toLowerCase().includes(q))
-    )
-  })
+  const { loading, error, data } = useQuery<{ seaports: Seaport[] }>(GET_SEAPORTS)
 
   return (
     <div className="container">
@@ -24,25 +13,12 @@ function App() {
         <p className="subtitle">Review seaport data for correctness</p>
       </header>
 
-      <div className="toolbar">
-        <input
-          type="text"
-          placeholder="Search by port name, locode, or country..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="search-input"
-        />
-        <button onClick={() => refetch()} className="refresh-btn">
-          Refresh
-        </button>
-      </div>
-
       {loading && <p className="status">Loading seaports...</p>}
       {error && <p className="status error">Error: {error.message}</p>}
 
-      {filtered && (
+      {data?.seaports && (
         <>
-          <p className="count">{filtered.length} seaport{filtered.length !== 1 ? 's' : ''} found</p>
+          <p className="count">{data.seaports.length} seaport{data.seaports.length !== 1 ? 's' : ''} found</p>
           <div className="table-wrapper">
             <table>
               <thead>
@@ -57,7 +33,7 @@ function App() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((seaport) => (
+                {data.seaports.map((seaport) => (
                   <tr key={seaport.id}>
                     <td>{seaport.portName}</td>
                     <td><code>{seaport.locode}</code></td>
